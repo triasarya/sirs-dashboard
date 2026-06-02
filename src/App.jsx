@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import "./App.css";
 import Swal from "sweetalert2";
-const API = "http://localhost:5000/api";
+const API = "/api";
 
 import {
   FaHospital,
