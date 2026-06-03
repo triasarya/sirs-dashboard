@@ -70,6 +70,23 @@ export default function App() {
 
   const login = async (username, password) => {
     try {
+      const savedAccounts = JSON.parse(
+        localStorage.getItem("hospitalAccounts") || "[]"
+      );
+
+      const localAccount = savedAccounts.find(
+        (acc) => acc.username === username && acc.password === password
+      );
+
+      if (localAccount) {
+        const { password: _, ...hospitalData } = localAccount;
+
+        setHospital(hospitalData);
+        localStorage.setItem("hospital", JSON.stringify(hospitalData));
+        notify("Login berhasil");
+        return;
+      }
+
       const res = await fetch(`${API}/login`, {
         method: "POST",
         headers: {
@@ -81,7 +98,7 @@ export default function App() {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        notify(data.message || "Username atau password salah", "error");
+        notify("Username atau password salah", "error");
         return;
       }
 
@@ -90,14 +107,26 @@ export default function App() {
       notify("Login berhasil");
     } catch (error) {
       console.error(error);
-      notify("Backend belum berjalan", "error");
+      notify("Login gagal", "error");
     }
   };
 
   const register = (form) => {
+    const savedAccounts = JSON.parse(
+      localStorage.getItem("hospitalAccounts") || "[]"
+    );
+
+    const exists = savedAccounts.some((acc) => acc.username === form.username);
+
+    if (exists) {
+      notify("Username sudah digunakan", "error");
+      return;
+    }
+
     const newHospital = {
       id: Date.now(),
       username: form.username,
+      password: form.password,
       name: form.name,
       city: form.city,
       type: form.type,
@@ -113,8 +142,10 @@ export default function App() {
       reports: [],
     };
 
-    localStorage.setItem("registeredHospital", JSON.stringify(newHospital));
-    localStorage.setItem("registeredPassword", form.password);
+    localStorage.setItem(
+      "hospitalAccounts",
+      JSON.stringify([...savedAccounts, newHospital])
+    );
 
     notify("Akun berhasil dibuat, silakan login");
     setAuthMode("login");
@@ -123,6 +154,18 @@ export default function App() {
   const updateHospital = (newHospital) => {
     setHospital(newHospital);
     localStorage.setItem("hospital", JSON.stringify(newHospital));
+
+    const savedAccounts = JSON.parse(
+      localStorage.getItem("hospitalAccounts") || "[]"
+    );
+
+    const updatedAccounts = savedAccounts.map((acc) =>
+      acc.username === newHospital.username
+        ? { ...acc, ...newHospital, password: acc.password }
+        : acc
+    );
+
+    localStorage.setItem("hospitalAccounts", JSON.stringify(updatedAccounts));
     notify("Data rumah sakit berhasil diperbarui");
   };
 
@@ -295,8 +338,8 @@ export default function App() {
 }
 
 function LoginPage({ onLogin, onSwitch }) {
-  const [username, setUsername] = useState("rscm");
-  const [password, setPassword] = useState("12345");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
 
   return (
     <div className="auth-page">
@@ -317,13 +360,18 @@ function LoginPage({ onLogin, onSwitch }) {
         <p>Masuk menggunakan akun rumah sakit.</p>
 
         <label>Username</label>
-        <input value={username} onChange={(e) => setUsername(e.target.value)} />
+        <input
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="Masukkan username"
+        />
 
         <label>Password</label>
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          placeholder="Masukkan password"
         />
 
         <button>Masuk Dashboard</button>
@@ -352,7 +400,7 @@ function RegisterPage({ onRegister, onSwitch }) {
   const submit = (e) => {
     e.preventDefault();
 
-    if (Object.values(form).some((v) => !v.trim())) {
+    if (Object.values(form).some((v) => !String(v).trim())) {
       alert("Semua data wajib diisi");
       return;
     }
@@ -614,6 +662,18 @@ function DataModule({
   const saveHospital = (updatedHospital) => {
     setHospital(updatedHospital);
     localStorage.setItem("hospital", JSON.stringify(updatedHospital));
+
+    const savedAccounts = JSON.parse(
+      localStorage.getItem("hospitalAccounts") || "[]"
+    );
+
+    const updatedAccounts = savedAccounts.map((acc) =>
+      acc.username === updatedHospital.username
+        ? { ...acc, ...updatedHospital, password: acc.password }
+        : acc
+    );
+
+    localStorage.setItem("hospitalAccounts", JSON.stringify(updatedAccounts));
   };
 
   const submit = (e) => {
@@ -795,9 +855,7 @@ function Settings({ hospital, updateHospital }) {
               <label>{label}</label>
               <input
                 value={form[key]}
-                onChange={(e) =>
-                  setForm({ ...form, [key]: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
               />
             </div>
           ))}
