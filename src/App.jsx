@@ -59,7 +59,7 @@ export default function App() {
 
   const login = async (username, password) => {
     try {
-      const res = await fetch(`${API}/login`, {
+      const res = await fetch("/api/login", {
       method: "POST",
   headers: {
     "Content-Type": "application/json"
