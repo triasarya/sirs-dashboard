@@ -1,7 +1,6 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import "./App.css";
 import Swal from "sweetalert2";
-const API = "/api";
 
 import {
   FaHospital,
@@ -9,7 +8,6 @@ import {
   FaUserMd,
   FaBed,
   FaFileMedical,
-  FaCog,
   FaBell,
   FaChartLine,
   FaClipboardList,
@@ -25,6 +23,8 @@ import {
 
 import { motion } from "framer-motion";
 
+const API = "/api";
+
 const menus = [
   "Dashboard",
   "Data Rumah Sakit",
@@ -37,98 +37,105 @@ const menus = [
 
 export default function App() {
   const [hospital, setHospital] = useState(() => {
-  const saved = localStorage.getItem("hospital");
-  return saved ? JSON.parse(saved) : null;
-});
+    const saved = localStorage.getItem("hospital");
+
+    if (!saved || saved === "undefined") {
+      localStorage.removeItem("hospital");
+      return null;
+    }
+
+    try {
+      return JSON.parse(saved);
+    } catch {
+      localStorage.removeItem("hospital");
+      return null;
+    }
+  });
+
   const [authMode, setAuthMode] = useState("login");
   const [activeMenu, setActiveMenu] = useState("Dashboard");
   const [search, setSearch] = useState("");
-  const [toast, setToast] = useState("");
 
   const notify = (msg, icon = "success") => {
-  Swal.fire({
-    toast: true,
-    position: "top-end",
-    icon,
-    title: msg,
-    showConfirmButton: false,
-    timer: 2200,
-    timerProgressBar: true,
-  });
-};
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon,
+      title: msg,
+      showConfirmButton: false,
+      timer: 2200,
+      timerProgressBar: true,
+    });
+  };
 
   const login = async (username, password) => {
     try {
-      const res = await fetch("/api/login", {
-      method: "POST",
-  headers: {
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({ username, password })
-});
+      const res = await fetch(`${API}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ username, password }),
+      });
 
       const data = await res.json();
 
-      if (!res.ok) {
-        notify(data.message);
+      if (!res.ok || !data.success) {
+        notify(data.message || "Username atau password salah", "error");
         return;
       }
 
       setHospital(data.hospital);
-     
-     localStorage.setItem(
-  "hospital",
-  JSON.stringify(data.hospital)
-);
+      localStorage.setItem("hospital", JSON.stringify(data.hospital));
       notify("Login berhasil");
-    } catch {
-      notify("Backend belum berjalan","error");
+    } catch (error) {
+      console.error(error);
+      notify("Backend belum berjalan", "error");
     }
   };
 
-  const register = async (form) => {
-    const res = await fetch(`${API}/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
+  const register = (form) => {
+    const newHospital = {
+      id: Date.now(),
+      username: form.username,
+      name: form.name,
+      city: form.city,
+      type: form.type,
+      email: form.email,
+      phone: form.phone,
+      license: form.license,
+      director: form.director,
+      image:
+        "https://images.unsplash.com/photo-1586773860418-d37222d8fce3?auto=format&fit=crop&w=800&q=80",
+      patients: [],
+      doctors: [],
+      rooms: [],
+      reports: [],
+    };
 
-    const data = await res.json();
-
-    if (!res.ok) {
-      notify(data.message);
-      return;
-    }
+    localStorage.setItem("registeredHospital", JSON.stringify(newHospital));
+    localStorage.setItem("registeredPassword", form.password);
 
     notify("Akun berhasil dibuat, silakan login");
     setAuthMode("login");
   };
 
-  const updateHospital = async (newHospital) => {
-    const res = await fetch(`${API}/hospitals/${hospital.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newHospital),
-    });
-
-    const data = await res.json();
-    setHospital(data.hospital);
-    notify(data.message);
-  };
-
-  const updateModule = async (module, newData) => {
-    setHospital({ ...hospital, [module]: newData });
+  const updateHospital = (newHospital) => {
+    setHospital(newHospital);
+    localStorage.setItem("hospital", JSON.stringify(newHospital));
+    notify("Data rumah sakit berhasil diperbarui");
   };
 
   if (!hospital) {
     return (
       <>
-        {toast && <div className="toast">{toast}</div>}
-
         {authMode === "login" ? (
           <LoginPage onLogin={login} onSwitch={() => setAuthMode("register")} />
         ) : (
-          <RegisterPage onRegister={register} onSwitch={() => setAuthMode("login")} />
+          <RegisterPage
+            onRegister={register}
+            onSwitch={() => setAuthMode("login")}
+          />
         )}
       </>
     );
@@ -136,8 +143,6 @@ export default function App() {
 
   return (
     <div className="app">
-      {toast && <div className="toast">{toast}</div>}
-
       <aside className="sidebar">
         <div className="logo">
           <span>SIRS</span>
@@ -183,12 +188,19 @@ export default function App() {
               onChange={(e) => setSearch(e.target.value)}
             />
 
-            <button onClick={() => notify("Tidak ada notifikasi baru")}>🔔</button>
+            <button onClick={() => notify("Tidak ada notifikasi baru")}>
+              🔔
+            </button>
+
             <button onClick={() => setActiveMenu("Pengaturan")}>⚙️</button>
-            <button className="logout" onClick={() => {
-  localStorage.removeItem("hospital");
-  setHospital(null);
-}}>
+
+            <button
+              className="logout"
+              onClick={() => {
+                localStorage.removeItem("hospital");
+                setHospital(null);
+              }}
+            >
               Logout
             </button>
           </div>
@@ -308,7 +320,11 @@ function LoginPage({ onLogin, onSwitch }) {
         <input value={username} onChange={(e) => setUsername(e.target.value)} />
 
         <label>Password</label>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
 
         <button>Masuk Dashboard</button>
 
@@ -400,25 +416,25 @@ function Dashboard({ hospital, setActiveMenu }) {
     {
       icon: <FaUserInjured />,
       title: "Total Pasien",
-      value: hospital.patients.length,
+      value: hospital?.patients?.length || 0,
       color: "#00b894",
     },
     {
       icon: <FaUserMd />,
       title: "Tenaga Medis",
-      value: hospital.doctors.length,
+      value: hospital?.doctors?.length || 0,
       color: "#0984e3",
     },
     {
       icon: <FaBed />,
       title: "Ketersediaan Kamar",
-      value: hospital.rooms.length,
+      value: hospital?.rooms?.length || 0,
       color: "#6c5ce7",
     },
     {
       icon: <FaFileMedical />,
       title: "Laporan",
-      value: hospital.reports.length,
+      value: hospital?.reports?.length || 0,
       color: "#e17055",
     },
   ];
@@ -439,7 +455,8 @@ function Dashboard({ hospital, setActiveMenu }) {
             <h1>{hospital.name}</h1>
 
             <p>
-              Dashboard Rekapitulasi dan Monitoring Sistem Informasi Rumah Sakit Nasional
+              Dashboard Rekapitulasi dan Monitoring Sistem Informasi Rumah
+              Sakit Nasional
             </p>
 
             <div className="hero-buttons">
@@ -464,10 +481,7 @@ function Dashboard({ hospital, setActiveMenu }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.1 }}
           >
-            <div
-              className="enterprise-icon"
-              style={{ background: card.color }}
-            >
+            <div className="enterprise-icon" style={{ background: card.color }}>
               {card.icon}
             </div>
 
@@ -480,11 +494,7 @@ function Dashboard({ hospital, setActiveMenu }) {
       </section>
 
       <section className="dashboard-grid">
-        <motion.div
-          className="panel chart-panel"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-        >
+        <motion.div className="panel chart-panel">
           <div className="panel-header">
             <h3>
               <FaChartLine /> Statistik Pasien Nasional
@@ -514,11 +524,7 @@ function Dashboard({ hospital, setActiveMenu }) {
           </ResponsiveContainer>
         </motion.div>
 
-        <motion.div
-          className="panel activity-panel"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-        >
+        <motion.div className="panel activity-panel">
           <div className="panel-header">
             <h3>
               <FaClipboardList /> Aktivitas Sistem
@@ -586,71 +592,78 @@ function HospitalProfile({ hospital }) {
   );
 }
 
-function DataModule({ title, module, hospital, setHospital, fields, search, notify }) {
+function DataModule({
+  title,
+  module,
+  hospital,
+  setHospital,
+  fields,
+  search,
+  notify,
+}) {
   const emptyForm = fields.reduce((obj, [key]) => ({ ...obj, [key]: "" }), {});
   const [form, setForm] = useState(emptyForm);
   const [editId, setEditId] = useState(null);
 
-  const data = hospital[module];
+  const data = hospital[module] || [];
 
   const filtered = data.filter((item) =>
     Object.values(item).join(" ").toLowerCase().includes(search.toLowerCase())
   );
 
-  const refreshHospital = async () => {
-    const res = await fetch(`${API}/hospitals/${hospital.id}`);
-    const latest = await res.json();
-    setHospital(latest);
+  const saveHospital = (updatedHospital) => {
+    setHospital(updatedHospital);
+    localStorage.setItem("hospital", JSON.stringify(updatedHospital));
   };
 
-  const submit = async (e) => {
+  const submit = (e) => {
     e.preventDefault();
 
     if (Object.values(form).some((v) => !String(v).trim())) {
-      notify("Semua field wajib diisi");
+      notify("Semua field wajib diisi", "error");
       return;
     }
 
-    if (editId) {
-      await fetch(`${API}/hospitals/${hospital.id}/${module}/${editId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
+    let updatedData;
 
+    if (editId) {
+      updatedData = data.map((item) => (item.id === editId ? form : item));
       notify("Data berhasil diperbarui");
     } else {
-      const res = await fetch(`${API}/hospitals/${hospital.id}/${module}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
+      const exists = data.some((item) => item.id === form.id);
 
-      const result = await res.json();
-
-      if (!res.ok) {
-        notify(result.message);
+      if (exists) {
+        notify("ID sudah digunakan", "error");
         return;
       }
 
+      updatedData = [...data, form];
       notify("Data berhasil ditambahkan");
     }
 
+    const updatedHospital = {
+      ...hospital,
+      [module]: updatedData,
+    };
+
+    saveHospital(updatedHospital);
     setForm(emptyForm);
     setEditId(null);
-    refreshHospital();
   };
 
-  const deleteData = async (id) => {
+  const deleteData = (id) => {
     const yakin = confirm("Yakin ingin menghapus data ini?");
     if (!yakin) return;
 
-    await fetch(`${API}/hospitals/${hospital.id}/${module}/${id}`, {
-      method: "DELETE",
-    });
+    const updatedData = data.filter((item) => item.id !== id);
 
+    const updatedHospital = {
+      ...hospital,
+      [module]: updatedData,
+    };
+
+    saveHospital(updatedHospital);
     notify("Data berhasil dihapus");
-    refreshHospital();
   };
 
   return (
@@ -707,9 +720,14 @@ function DataModule({ title, module, hospital, setHospital, fields, search, noti
               <tr key={item.id}>
                 {fields.map(([key]) => (
                   <td key={key}>
-                    {key === "status" ? <span className="pill">{item[key]}</span> : item[key]}
+                    {key === "status" ? (
+                      <span className="pill">{item[key]}</span>
+                    ) : (
+                      item[key]
+                    )}
                   </td>
                 ))}
+
                 <td>
                   <button
                     className="edit-btn"
@@ -721,7 +739,10 @@ function DataModule({ title, module, hospital, setHospital, fields, search, noti
                     Edit
                   </button>
 
-                  <button className="delete-btn" onClick={() => deleteData(item.id)}>
+                  <button
+                    className="delete-btn"
+                    onClick={() => deleteData(item.id)}
+                  >
                     Hapus
                   </button>
                 </td>
@@ -730,7 +751,9 @@ function DataModule({ title, module, hospital, setHospital, fields, search, noti
           </tbody>
         </table>
 
-        {filtered.length === 0 && <div className="empty">Data tidak ditemukan.</div>}
+        {filtered.length === 0 && (
+          <div className="empty">Data tidak ditemukan.</div>
+        )}
       </div>
     </section>
   );
@@ -743,7 +766,8 @@ function Settings({ hospital, updateHospital }) {
     const file = e.target.files[0];
     if (!file) return;
 
-    setForm({ ...form, image: URL.createObjectURL(file) });
+    const imageUrl = URL.createObjectURL(file);
+    setForm({ ...form, image: imageUrl });
   };
 
   return (
@@ -769,7 +793,12 @@ function Settings({ hospital, updateHospital }) {
           ].map(([key, label]) => (
             <div key={key}>
               <label>{label}</label>
-              <input value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+              <input
+                value={form[key]}
+                onChange={(e) =>
+                  setForm({ ...form, [key]: e.target.value })
+                }
+              />
             </div>
           ))}
 
@@ -789,7 +818,6 @@ function Settings({ hospital, updateHospital }) {
     </section>
   );
 }
-
 
 function icon(menu) {
   return {
